@@ -1,0 +1,3 @@
+stage_group,term,estimate,conf.low,conf.high,p.value
+Stage III,treatment_groupSystemic treatment before index,1.941199380044836,1.8222471627719863,2.0679165318903387,6.402634042513994e-94
+Stage IV,treatment_groupSystemic treatment before index,1.1734203463450454,1.1091012732268644,1.2414694153316341,2.6949822042167202e-8

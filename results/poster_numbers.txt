@@ -1,0 +1,33 @@
+POSTER RESULTS
+==============
+
+Analytic cohort: n = 24,947 patients with valid OS and stage I-IV disease.
+Observed deaths: 11,294 (45.3%).
+Patients with pre-index systemic treatment history: 60.9%.
+
+Stage summary:
+Stage III: n=15,176, events=5,279, event rate=34.8%, systemic treatment history=55.8%
+Stage IV: n=9,771, events=6,015, event rate=61.6%, systemic treatment history=68.8%
+
+Advanced-stage treatment comparison:
+Stage III / No systemic treatment before index: n=6,706, events=1,571, event rate=23.4%
+Stage III / Systemic treatment before index: n=8,470, events=3,708, event rate=43.8%
+Stage IV / No systemic treatment before index: n=3,052, events=1,883, event rate=61.7%
+Stage IV / Systemic treatment before index: n=6,719, events=4,132, event rate=61.5%
+
+Global log-rank test across stages: p=<0.001
+Stage x treatment interaction test from adjusted Cox model: p=<0.001
+
+Stage III-IV adjusted Cox treatment HR:
+Stage III: HR=1.94 (95% CI 1.82-2.07), p=<0.001; n=15176, events=5279
+Stage IV: HR=1.17 (95% CI 1.11-1.24), p=<0.001; n=9771, events=6015
+
+Prediction model performance:
+Cox main effects: C-index=0.701
+Cox with stage x treatment: C-index=0.702
+Random survival forest: C-index=0.720
+
+Best-performing model: Random survival forest with test-set C-index=0.720.
+
+Interpretation:
+Overall survival differed strongly by stage. Among advanced-stage patients, baseline systemic treatment history was associated with survival, especially in Stage III disease. The prediction results compare standard Cox modeling with a random survival forest model. Because treatment exposure was defined from observational pre-index records, results should be interpreted as prognostic associations rather than causal treatment effects.

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stage-Specific Treatment Effects on Survival Prediction in MSK-CHORD</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <nav>
+    <div class="nav-inner">
+      <a class="nav-brand" href="#">MSK-CHORD Project</a>
+      <ul class="nav-links">
+        <li><a href="#about">About</a></li>
+        <li><a href="#methods">Methods</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#author">Author</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <span class="tag">MSK-CHORD · 2026</span>
+
+      <h1>Stage-Specific Treatment Effects on Survival Prediction in MSK-CHORD</h1>
+
+      <p class="subtitle">
+        Overall survival was analyzed in Stage III and Stage IV patients from the
+        MSK-CHORD cohort. Baseline systemic treatment history showed a substantially
+        stronger prognostic association in Stage III disease than in Stage IV disease,
+        while random survival forest achieved the best prediction performance.
+      </p>
+
+      <div class="hero-actions">
+        <a href="final_project_report.html" class="btn-primary">Read report</a>
+        <a href="https://github.com/zexi-x/HDS-629-final" class="btn-outline" target="_blank">Code</a>
+        <a href="https://www.cbioportal.org/study/summary?id=msk_chord_2024" class="btn-outline" target="_blank">Data</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <section id="about">
+      <div class="container">
+        <h2>About</h2>
+
+        <p>
+          MSK-CHORD includes large-scale real-world oncology data. This project
+          focused on Stage III and Stage IV patients and examined whether baseline
+          systemic treatment history had the same association with overall survival
+          across stages.
+        </p>
+
+        <p>
+          The primary outcome was overall survival. Patients with valid survival
+          time and event status were retained. Baseline systemic treatment history
+          was defined using treatment records before or at the sequencing index date.
+          The final analytic cohort included 24,947 patients, with 11,294 observed deaths.
+        </p>
+      </div>
+    </section>
+
+    <section id="methods">
+      <div class="container">
+        <h2>Methods</h2>
+
+        <p>
+          Kaplan-Meier curves and log-rank tests were used to compare survival by
+          stage and by treatment history within stage. Adjusted Cox proportional
+          hazards models were fitted separately for Stage III and Stage IV patients,
+          controlling for age, sex, race, cancer type, and sample type. A stage ×
+          treatment interaction analysis was also performed. For prediction, Cox
+          models and a random survival forest model were compared using a deterministic
+          train-test split and test-set concordance index.
+        </p>
+
+        <ul class="method-list">
+          <li><strong>Primary outcome:</strong> overall survival</li>
+          <li><strong>Models:</strong> Kaplan-Meier, Cox proportional hazards, random survival forest</li>
+          <li><strong>Covariates:</strong> age, sex, race, cancer type, sample type, treatment history</li>
+          <li><strong>Software:</strong> R</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="results">
+      <div class="container">
+        <h2>Results</h2>
+
+        <div class="fig-grid">
+
+          <figure class="fig-card">
+            <p class="fig-finding">
+              Overall survival differed strongly by stage, with clear separation
+              between Stage III and Stage IV patients.
+            </p>
+
+            <img
+              src="figures/fig1_km_by_stage.png"
+              alt="Kaplan-Meier curves comparing overall survival between Stage III and Stage IV patients in the MSK-CHORD cohort"
+            >
+
+            <figcaption>
+              <strong>Figure 1.</strong> Kaplan-Meier curves for overall survival
+              in the final analytic cohort of 24,947 Stage III and Stage IV patients.
+              The x-axis shows months from sequencing index, and the y-axis shows
+              survival probability.
+            </figcaption>
+          </figure>
+
+          <figure class="fig-card">
+            <p class="fig-finding">
+              Baseline systemic treatment history had a much stronger association
+              with worse overall survival in Stage III disease than in Stage IV disease.
+            </p>
+
+            <img
+              src="figures/fig3_forest_plot.png"
+              alt="Forest plot of adjusted hazard ratios for baseline systemic treatment history in Stage III and Stage IV patients"
+            >
+
+            <figcaption>
+              <strong>Figure 2.</strong> Adjusted hazard ratios for baseline systemic
+              treatment history from stage-specific Cox proportional hazards models.
+              Stage III HR = 1.94 (95% CI 1.82, 2.07), and Stage IV HR = 1.17
+              (95% CI 1.11, 1.24).
+            </figcaption>
+          </figure>
+
+        </div>
+
+        <div class="results-note">
+          <h3>Key numerical results</h3>
+          <ul>
+            <li>Analytic cohort: n = 24,947</li>
+            <li>Observed deaths: 11,294</li>
+            <li>Pre-index systemic treatment history: 60.9%</li>
+            <li>Stage III HR = 1.94 (95% CI 1.82, 2.07), p &lt; 0.001</li>
+            <li>Stage IV HR = 1.17 (95% CI 1.11, 1.24), p &lt; 0.001</li>
+            <li>Stage × treatment interaction p &lt; 0.001</li>
+            <li>Cox main effects C-index = 0.727</li>
+            <li>Cox with interaction C-index = 0.727</li>
+            <li>Random survival forest C-index = 0.752</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="author">
+      <div class="container">
+        <h2>Author</h2>
+        <div class="author-card">
+          <p><strong>Zexi Xin</strong></p>
+          <p>University of Michigan</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <p>
+        Patient-level MSK-CHORD data are available through
+        <a href="https://www.cbioportal.org/study/summary?id=msk_chord_2024" target="_blank">cBioPortal</a>
+        under controlled access. Analysis code is freely available through the linked repository.
+      </p>
+    </div>
+  </footer>
+
+</body>
+</html>

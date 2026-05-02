@@ -1,0 +1,607 @@
+---
+title: "Stage-Specific Treatment Effects on Survival Prediction in MSK-CHORD"
+author: "Zexi Xin"
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 8,
+  fig.height = 5
+)
+
+set.seed(629)
+```
+
+# Packages
+```{r packages}
+########################################################
+# Setup
+########################################################
+
+pkgs = c(
+  "dplyr",
+  "ggplot2",
+  "readr",
+  "stringr",
+  "tidyr",
+  "forcats",
+  "survival",
+  "broom",
+  "randomForestSRC"
+)
+
+for(p in pkgs){
+  if(!requireNamespace(p, quietly=TRUE)){
+    install.packages(p)
+  }
+}
+
+library(dplyr)
+library(ggplot2)
+library(readr)
+library(stringr)
+library(tidyr)
+library(forcats)
+library(survival)
+library(broom)
+library(randomForestSRC)
+
+```
+
+# Read Data
+```{r}
+########################################################
+# Read Data
+########################################################
+
+u = "https://media.githubusercontent.com/media/cBioPortal/datahub/refs/heads/master/public/msk_chord_2024"
+
+a = read.delim(
+  paste0(u, "/data_clinical_patient.txt"),
+  comment.char = "#",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+
+b = read.delim(
+  paste0(u, "/data_clinical_sample.txt"),
+  comment.char = "#",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+
+c = read.delim(
+  paste0(u, "/data_timeline_diagnosis.txt"),
+  comment.char = "#",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+
+d = read.delim(
+  paste0(u, "/data_timeline_treatment.txt"),
+  comment.char = "#",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+
+names(a) = tolower(names(a))
+names(b) = tolower(names(b))
+names(c) = tolower(names(c))
+names(d) = tolower(names(d))
+
+dim(a)
+dim(b)
+dim(c)
+dim(d)
+```
+
+# Helper Functions
+```{r helpers}
+########################################################
+# Helper
+########################################################
+
+pick_col = function(dat, candidates, required=FALSE){
+  hit = candidates[candidates %in% names(dat)]
+  if(length(hit)==0){
+    if(required){
+      stop(paste("missing required column:", paste(candidates, collapse=", ")))
+    }else{
+      return(NA_character_)
+    }
+  }
+  hit[1]
+}
+
+col_chr = function(dat, col){
+  if(is.na(col)) rep(NA_character_, nrow(dat)) else as.character(dat[[col]])
+}
+
+col_num = function(dat, col){
+  if(is.na(col)) rep(NA_real_, nrow(dat)) else suppressWarnings(as.numeric(dat[[col]]))
+}
+
+mode_chr = function(x){
+  x = x[!is.na(x) & x!=""]
+  if(length(x)==0) return(NA_character_)
+  names(sort(table(x), decreasing=TRUE))[1]
+}
+
+clean_stage = function(x){
+  z = toupper(trimws(as.character(x)))
+  
+  dplyr::case_when(
+    str_detect(z, "STAGE\\s*IV|\\bIV\\b|\\b4\\b") ~ "Stage IV",
+    str_detect(z, "STAGE\\s*III|\\bIII\\b|\\b3\\b") ~ "Stage III",
+    str_detect(z, "STAGE\\s*II|\\bII\\b|\\b2\\b") ~ "Stage II",
+    str_detect(z, "STAGE\\s*I|\\bI\\b|\\b1\\b") ~ "Stage I",
+    TRUE ~ NA_character_
+  )
+}
+
+stage_score = function(x){
+  dplyr::case_when(
+    x=="Stage I" ~ 1,
+    x=="Stage II" ~ 2,
+    x=="Stage III" ~ 3,
+    x=="Stage IV" ~ 4,
+    TRUE ~ NA_real_
+  )
+}
+
+fmt_p = function(p){
+  ifelse(is.na(p), "NA", ifelse(p < 0.001, "<0.001", sprintf("%.3f", p)))
+}
+```
+
+# Clean Data
+```{r}
+########################################################
+# Clean Data
+########################################################
+
+pid_col = pick_col(a, c("patient_id"), required=TRUE)
+os_months_col = pick_col(a, c("os_months"), required=TRUE)
+os_status_col = pick_col(a, c("os_status"), required=TRUE)
+
+age_col = pick_col(a, c("current_age_deid", "age"))
+sex_col = pick_col(a, c("gender", "sex"))
+race_col = pick_col(a, c("race", "primary_race"))
+stage_col = pick_col(a, c("stage_highest_recorded", "stage"))
+cancer_col = pick_col(a, c("cancer_type", "cancer_type_detailed"))
+
+pdat = data.frame(
+  patient_id = col_chr(a, pid_col),
+  os_months = col_num(a, os_months_col),
+  os_status_raw = col_chr(a, os_status_col),
+  age = col_num(a, age_col),
+  sex_raw = col_chr(a, sex_col),
+  race_raw = col_chr(a, race_col),
+  stage_patient_raw = col_chr(a, stage_col),
+  cancer_patient_raw = col_chr(a, cancer_col),
+  stringsAsFactors = FALSE
+)
+
+pdat = pdat %>%
+  mutate(
+    os_event = case_when(
+      str_detect(toupper(os_status_raw), "DECEASED|DEAD|1:") ~ 1,
+      str_detect(toupper(os_status_raw), "LIVING|ALIVE|0:") ~ 0,
+      TRUE ~ NA_real_
+    ),
+    sex = case_when(
+      str_detect(toupper(sex_raw), "F") ~ "Female",
+      str_detect(toupper(sex_raw), "M") ~ "Male",
+      TRUE ~ "Unknown"
+    ),
+    race = ifelse(is.na(race_raw) | race_raw=="", "Unknown", race_raw),
+    stage_patient = clean_stage(stage_patient_raw)
+  )
+
+diag_stage_col = pick_col(c, c("stage_cdm_derived", "stage"))
+diag_start_col = pick_col(c, c("start_date"))
+
+dx = data.frame(
+  patient_id = as.character(c$patient_id),
+  dx_stage = clean_stage(col_chr(c, diag_stage_col)),
+  dx_start_day = col_num(c, diag_start_col),
+  stringsAsFactors = FALSE
+)
+
+dx = dx %>%
+  filter(!is.na(patient_id)) %>%
+  group_by(patient_id) %>%
+  summarise(
+    dx_stage_highest = {
+      sc = stage_score(dx_stage)
+      if(all(is.na(sc))) NA_character_ else dx_stage[which.max(replace(sc, is.na(sc), -1))]
+    },
+    .groups = "drop"
+  )
+
+sample_cancer_col = pick_col(b, c("cancer_type", "cancer_type_detailed", "primary_site"))
+sample_type_col = pick_col(b, c("sample_type"))
+sample_id_col = pick_col(b, c("sample_id"))
+
+sdat = data.frame(
+  patient_id = as.character(b$patient_id),
+  sample_id = col_chr(b, sample_id_col),
+  sample_cancer = col_chr(b, sample_cancer_col),
+  sample_type = col_chr(b, sample_type_col),
+  stringsAsFactors = FALSE
+)
+
+sdat = sdat %>%
+  filter(!is.na(patient_id)) %>%
+  group_by(patient_id) %>%
+  summarise(
+    n_samples = n_distinct(sample_id),
+    sample_cancer = mode_chr(sample_cancer),
+    sample_type = mode_chr(sample_type),
+    .groups = "drop"
+  )
+
+treat_subtype_col = pick_col(d, c("subtype"))
+treat_agent_col = pick_col(d, c("agent"))
+treat_start_col = pick_col(d, c("start_date"), required=TRUE)
+
+tdat = data.frame(
+  patient_id = as.character(d$patient_id),
+  subtype = col_chr(d, treat_subtype_col),
+  agent = col_chr(d, treat_agent_col),
+  start_day = col_num(d, treat_start_col),
+  stringsAsFactors = FALSE
+)
+
+tdat = tdat %>%
+  filter(!is.na(patient_id), !is.na(start_day), start_day <= 0) %>%
+  mutate(
+    subtype_upper = toupper(trimws(ifelse(is.na(subtype), "UNKNOWN", subtype)))
+  ) %>%
+  group_by(patient_id) %>%
+  summarise(
+    treatment_n_pre = n(),
+    n_agents_pre = n_distinct(agent[!is.na(agent)]),
+    chemo_pre = as.integer(any(str_detect(subtype_upper, "CHEMO"))),
+    immuno_pre = as.integer(any(str_detect(subtype_upper, "IMMUNO"))),
+    targeted_pre = as.integer(any(str_detect(subtype_upper, "TARGET"))),
+    hormone_pre = as.integer(any(str_detect(subtype_upper, "HORMONE"))),
+    biologic_pre = as.integer(any(str_detect(subtype_upper, "BIOLOGIC"))),
+    investigational_pre = as.integer(any(str_detect(subtype_upper, "INVESTIGATIONAL"))),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    systemic_pre = as.integer(
+      chemo_pre==1 |
+      immuno_pre==1 |
+      targeted_pre==1 |
+      hormone_pre==1 |
+      biologic_pre==1 |
+      investigational_pre==1
+    )
+  )
+
+dat = pdat %>%
+  left_join(dx, by="patient_id") %>%
+  left_join(sdat, by="patient_id") %>%
+  left_join(tdat, by="patient_id") %>%
+  mutate(
+    across(
+      c(
+        treatment_n_pre, n_agents_pre, chemo_pre, immuno_pre,
+        targeted_pre, hormone_pre, biologic_pre, investigational_pre,
+        systemic_pre
+      ),
+      ~ ifelse(is.na(.x), 0, .x)
+    ),
+    stage_group = dplyr::coalesce(stage_patient, dx_stage_highest),
+    cancer_type = dplyr::coalesce(cancer_patient_raw, sample_cancer, "Unknown"),
+    sample_type = dplyr::coalesce(sample_type, "Unknown"),
+    treatment_group = ifelse(
+      systemic_pre == 1,
+      "Systemic treatment before index",
+      "No systemic treatment before index"
+    )
+  ) %>%
+  filter(
+    !is.na(os_months),
+    os_months > 0,
+    !is.na(os_event),
+    stage_group %in% c("Stage III", "Stage IV")
+  ) %>%
+  mutate(
+    stage_group = factor(stage_group, levels=c("Stage III", "Stage IV")),
+    treatment_group = factor(
+      treatment_group,
+      levels=c("No systemic treatment before index", "Systemic treatment before index")
+    ),
+    sex = factor(sex),
+    race_top = fct_lump_n(factor(race), n=5, other_level="Other"),
+    cancer_type_top = fct_lump_n(factor(cancer_type), n=8, other_level="Other"),
+    sample_type = factor(sample_type)
+  ) %>%
+  arrange(patient_id)
+
+dim(dat)
+```
+
+# Cohort Summary
+```{r}
+########################################################
+# Cohort Summary
+########################################################
+
+cohort_summary = dat %>%
+  summarise(
+    n_patients = n(),
+    n_events = sum(os_event),
+    event_rate = mean(os_event),
+    pct_systemic_pre = mean(systemic_pre)
+  )
+
+stage_summary = dat %>%
+  group_by(stage_group) %>%
+  summarise(
+    n = n(),
+    events = sum(os_event),
+    event_rate = mean(os_event),
+    pct_systemic_pre = mean(systemic_pre),
+    .groups = "drop"
+  )
+
+advanced_summary = dat %>%
+  group_by(stage_group, treatment_group) %>%
+  summarise(
+    n = n(),
+    events = sum(os_event),
+    event_rate = mean(os_event),
+    .groups = "drop"
+  )
+
+cohort_summary
+stage_summary
+advanced_summary
+```
+
+# KM
+```{r}
+########################################################
+# KM
+########################################################
+
+fit_stage = survfit(Surv(os_months, os_event) ~ stage_group, data=dat)
+
+lr_stage = survdiff(Surv(os_months, os_event) ~ stage_group, data=dat)
+p_stage = pchisq(lr_stage$chisq, df=1, lower.tail=FALSE)
+
+p_stage
+
+plot(
+  fit_stage,
+  lty = 1:2,
+  xlab = "Months from sequencing index",
+  ylab = "Survival probability",
+  main = "Overall survival by stage"
+)
+
+legend(
+  "topright",
+  legend = levels(dat$stage_group),
+  lty = 1:2,
+  bty = "n"
+)
+```
+
+# COX
+```{r}
+########################################################
+# Cox
+########################################################
+
+cox_stage3 = coxph(
+  Surv(os_months, os_event) ~
+    treatment_group + age + sex + race_top + cancer_type_top + sample_type,
+  data = dat %>% filter(stage_group=="Stage III")
+)
+
+cox_stage4 = coxph(
+  Surv(os_months, os_event) ~
+    treatment_group + age + sex + race_top + cancer_type_top + sample_type,
+  data = dat %>% filter(stage_group=="Stage IV")
+)
+
+cox_no_int = coxph(
+  Surv(os_months, os_event) ~
+    stage_group + treatment_group + age + sex + race_top + cancer_type_top + sample_type,
+  data = dat
+)
+
+cox_int = coxph(
+  Surv(os_months, os_event) ~
+    stage_group * treatment_group + age + sex + race_top + cancer_type_top + sample_type,
+  data = dat
+)
+
+hr3 = tidy(cox_stage3, exponentiate=TRUE, conf.int=TRUE) %>%
+  filter(str_detect(term, "treatment_group")) %>%
+  mutate(stage_group="Stage III")
+
+hr4 = tidy(cox_stage4, exponentiate=TRUE, conf.int=TRUE) %>%
+  filter(str_detect(term, "treatment_group")) %>%
+  mutate(stage_group="Stage IV")
+
+lrt = anova(cox_no_int, cox_int, test="LRT")
+p_int = lrt[2, "Pr(>|Chi|)"]
+
+hr = bind_rows(hr3, hr4) %>%
+  select(stage_group, term, estimate, conf.low, conf.high, p.value)
+
+hr
+p_int
+```
+
+# Result
+```{r}
+
+########################################################
+# Results
+########################################################
+
+out = c(
+  paste0("Analytic cohort: n = ", nrow(dat)),
+  paste0("Observed deaths: ", sum(dat$os_event)),
+  paste0("Patients with pre-index systemic treatment history: ", sprintf("%.1f%%", 100 * mean(dat$systemic_pre))),
+  paste0(
+    "Stage III: n=", stage_summary$n[stage_summary$stage_group=="Stage III"],
+    ", events=", stage_summary$events[stage_summary$stage_group=="Stage III"],
+    ", event rate=", sprintf("%.1f%%", 100 * stage_summary$event_rate[stage_summary$stage_group=="Stage III"])
+  ),
+  paste0(
+    "Stage IV: n=", stage_summary$n[stage_summary$stage_group=="Stage IV"],
+    ", events=", stage_summary$events[stage_summary$stage_group=="Stage IV"],
+    ", event rate=", sprintf("%.1f%%", 100 * stage_summary$event_rate[stage_summary$stage_group=="Stage IV"])
+  ),
+  paste0("Global stage log-rank p = ", fmt_p(p_stage)),
+  paste0(
+    "Stage III HR = ",
+    sprintf("%.2f", hr$estimate[hr$stage_group=="Stage III"]),
+    " (",
+    sprintf("%.2f", hr$conf.low[hr$stage_group=="Stage III"]),
+    ", ",
+    sprintf("%.2f", hr$conf.high[hr$stage_group=="Stage III"]),
+    "), p = ",
+    fmt_p(hr$p.value[hr$stage_group=="Stage III"])
+  ),
+  paste0(
+    "Stage IV HR = ",
+    sprintf("%.2f", hr$estimate[hr$stage_group=="Stage IV"]),
+    " (",
+    sprintf("%.2f", hr$conf.low[hr$stage_group=="Stage IV"]),
+    ", ",
+    sprintf("%.2f", hr$conf.high[hr$stage_group=="Stage IV"]),
+    "), p = ",
+    fmt_p(hr$p.value[hr$stage_group=="Stage IV"])
+  ),
+  paste0("Stage x treatment interaction p = ", fmt_p(p_int))
+)
+
+out
+```
+
+# Prediction
+```{r}
+########################################################
+# Prediction
+########################################################
+
+f_cache = "results/model_performance_cached.csv"
+
+if(file.exists(f_cache)){
+
+  perf = read.csv(f_cache, stringsAsFactors=FALSE)
+
+} else {
+
+  mdat = dat %>%
+    select(
+      patient_id, os_months, os_event,
+      stage_group, treatment_group,
+      age, sex, race_top, cancer_type_top, sample_type,
+      chemo_pre, immuno_pre, targeted_pre, hormone_pre,
+      biologic_pre, investigational_pre, treatment_n_pre, n_agents_pre
+    ) %>%
+    drop_na() %>%
+    arrange(patient_id)
+
+  n_all = nrow(mdat)
+  n_tr = floor(0.75 * n_all)
+
+  tr = mdat[1:n_tr, ]
+  te = mdat[(n_tr + 1):n_all, ]
+
+  cox_main_f = as.formula(
+    Surv(os_months, os_event) ~
+      stage_group + treatment_group + age + sex + race_top +
+      cancer_type_top + sample_type + chemo_pre + immuno_pre +
+      targeted_pre + hormone_pre + biologic_pre +
+      investigational_pre + treatment_n_pre + n_agents_pre
+  )
+
+  cox_int_f = as.formula(
+    Surv(os_months, os_event) ~
+      stage_group * treatment_group + age + sex + race_top +
+      cancer_type_top + sample_type + chemo_pre + immuno_pre +
+      targeted_pre + hormone_pre + biologic_pre +
+      investigational_pre + treatment_n_pre + n_agents_pre
+  )
+
+  m1 = coxph(cox_main_f, data=tr, x=TRUE)
+  m2 = coxph(cox_int_f, data=tr, x=TRUE)
+
+  cindex_risk = function(time, status, risk){
+    keep = complete.cases(time, status, risk)
+    time = time[keep]
+    status = status[keep]
+    risk = risk[keep]
+    as.numeric(survival::concordance(Surv(time, status) ~ I(-risk))$concordance)
+  }
+
+  r1 = as.numeric(predict(m1, newdata=te, type="lp"))
+  r2 = as.numeric(predict(m2, newdata=te, type="lp"))
+
+  rsf = rfsrc(
+    cox_int_f,
+    data = tr,
+    ntree = 500,
+    nodesize = 12,
+    importance = FALSE,
+    na.action = "na.impute",
+    block.size = 1
+  )
+
+  r3 = as.numeric(predict(rsf, newdata=te)$predicted)
+
+  perf = data.frame(
+    model = c("Cox main effects", "Cox with interaction", "Random survival forest"),
+    c_index = c(
+      cindex_risk(te$os_months, te$os_event, r1),
+      cindex_risk(te$os_months, te$os_event, r2),
+      cindex_risk(te$os_months, te$os_event, r3)
+    ),
+    stringsAsFactors = FALSE
+  )
+
+  write.csv(perf, f_cache, row.names=FALSE)
+}
+
+perf
+```
+
+# Final Output
+```{r}
+########################################################
+# Final Output
+########################################################
+
+txt1 = paste(c("Main survival results", "---------------------", out), collapse="\n")
+txt2 = paste(c("Prediction results", "------------------"), collapse="\n")
+
+cat(txt1)
+cat("\n\n")
+cat(txt2)
+cat("\n\n")
+print(perf)
+```
+
+# Reproducibility Links
+
+GitHub repository: https://github.com/zexi-x/HDS-629-final
+
+Project website: https://zexi-x.github.io/HDS-629-final/

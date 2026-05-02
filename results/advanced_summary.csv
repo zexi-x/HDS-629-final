@@ -1,0 +1,5 @@
+stage_group,treatment_group,n,events,event_rate,median_os
+Stage III,No systemic treatment before index,6706,1571,0.23426781986280942,35.78626215
+Stage III,Systemic treatment before index,8470,3708,0.43778040141676505,25.21641072
+Stage IV,No systemic treatment before index,3052,1883,0.6169724770642202,17.9671036
+Stage IV,Systemic treatment before index,6719,4132,0.6149724661407948,19.19997896

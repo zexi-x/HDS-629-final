@@ -1,0 +1,4 @@
+model,c_index
+Cox main effects,0.7011049350010896
+Cox with stage x treatment,0.7018934734628663
+Random survival forest,0.7200055874172603

@@ -1,0 +1,27 @@
+REPORT RESULTS
+==============
+
+Analytic cohort: n = 24947
+Observed deaths: 11294
+Patients with pre-index systemic treatment history: 60.9%
+
+Stage summary:
+Stage III: n=15176, events=5279, event rate=34.8%, systemic treatment history=55.8%
+Stage IV: n=9771, events=6015, event rate=61.6%, systemic treatment history=68.8%
+
+Within-stage treatment summary:
+Stage III / No systemic treatment before index: n=6706, events=1571, event rate=23.4%
+Stage III / Systemic treatment before index: n=8470, events=3708, event rate=43.8%
+Stage IV / No systemic treatment before index: n=3052, events=1883, event rate=61.7%
+Stage IV / Systemic treatment before index: n=6719, events=4132, event rate=61.5%
+
+Global stage log-rank p=<0.001
+Stage x treatment interaction p=<0.001
+
+Stage III HR=1.94 (95% CI 1.82-2.07), p=<0.001
+Stage IV HR=1.17 (95% CI 1.11-1.24), p=<0.001
+
+Prediction model performance:
+Cox main effects: C-index=0.727
+Cox with interaction: C-index=0.727
+Random survival forest: C-index=0.752
