@@ -1,0 +1,7 @@
+.RData
+.Rhistory
+.Rproj.user/
+data/
+*.Rproj
+final_project_report.html
+final_report.R
